@@ -1,9 +1,9 @@
 {
- "_nota": "Sesiones A/B/C de la rutina actual (6 patrones). patron y categoria usan los 6 patrones del método: sentadilla, bisagra, empuje, tiron, una_pierna, core_brazos. Cada ítem de sesión trae series, min, max y unidad (reps o s) además del texto series_reps; por_lado indica si es por pierna o por lado. ejercicios incluye también los de la rutina anterior de 2 semanas y 10 alternativas sin figura tomadas de los slides del video, con tipo (compuesto, aislamiento, core, cargada) y equipo (ver gimnasio/equipos.md; lista vacía = peso corporal). fig = parámetros de la figura SVG de la página (cinemática inversa). por_lado y rx en un ejercicio son su prescripción propia cuando el generador lo pone en una sesión. equipo_disponible es la lista de equipos del gimnasio que usa el generador. En cardio_largo, seg = [minutos, zona (1 suave, 2 zona 2, 4 fuerte), etiqueta opcional].",
+ "_nota": "Sesiones A/B/C de la rutina actual (6 patrones). patron y categoria usan los 6 patrones del método (sentadilla, bisagra, empuje, tiron, una_pierna, core_brazos) más 4 slots de torso y brazos agregados el 30/11/2026: hombro_lateral, espalda_alta, biceps, triceps. tambien lista otras categorías donde un ejercicio sirve (el jalón y las dominadas también valen como espalda alta). Cada ítem de sesión trae series, min, max y unidad (reps o s) además del texto series_reps; por_lado indica si es por pierna o por lado. ejercicios incluye también los de la rutina anterior de 2 semanas y 17 alternativas sin figura tomadas de los slides del video, con tipo (compuesto, aislamiento, core, cargada) y equipo (ver gimnasio/equipos.md; lista vacía = peso corporal). fig = parámetros de la figura SVG de la página (cinemática inversa). por_lado y rx en un ejercicio son su prescripción propia cuando el generador lo pone en una sesión. equipo_disponible es la lista de equipos del gimnasio que usa el generador. En cardio_largo, seg = [minutos, zona (1 suave, 2 zona 2, 4 fuerte), etiqueta opcional].",
  "sesiones": {
   "A": {
    "dia": "Lunes",
-   "foco": "Barra · jalón · búlgara",
+   "foco": "Barra · jalón · hombros",
    "superseries": [
     [
      {
@@ -52,14 +52,13 @@
     [
      {
       "codigo": "C1",
-      "ejercicio": "bulgara",
-      "patron": "una_pierna",
+      "ejercicio": "lateral",
+      "patron": "hombro_lateral",
       "series": 3,
-      "min": 8,
-      "max": 10,
+      "min": 12,
+      "max": 15,
       "unidad": "reps",
-      "por_lado": "pierna",
-      "series_reps": "3 × 8–10 c/p"
+      "series_reps": "3 × 12–15"
      },
      {
       "codigo": "C2",
@@ -73,6 +72,28 @@
       "series_reps": "3 × 8–12 c/l"
      }
     ]
+   ],
+   "opcional": [
+    {
+     "codigo": "D1",
+     "ejercicio": "curl_ez",
+     "patron": "biceps",
+     "series": 2,
+     "min": 10,
+     "max": 12,
+     "unidad": "reps",
+     "series_reps": "2 × 10–12"
+    },
+    {
+     "codigo": "D2",
+     "ejercicio": "triceps_polea",
+     "patron": "triceps",
+     "series": 2,
+     "min": 10,
+     "max": 12,
+     "unidad": "reps",
+     "series_reps": "2 × 10–12"
+    }
    ]
   },
   "B": {
@@ -150,7 +171,7 @@
   },
   "C": {
    "dia": "Viernes",
-   "foco": "Mancuernas · inclinado · brazos",
+   "foco": "Mancuernas · inclinado · espalda alta",
    "superseries": [
     [
      {
@@ -199,14 +220,13 @@
     [
      {
       "codigo": "C1",
-      "ejercicio": "stepup",
-      "patron": "una_pierna",
+      "ejercicio": "face_pull",
+      "patron": "espalda_alta",
       "series": 3,
-      "min": 8,
+      "min": 10,
       "max": 12,
       "unidad": "reps",
-      "por_lado": "pierna",
-      "series_reps": "3 × 8–12 c/p"
+      "series_reps": "3 × 10–12"
      },
      {
       "codigo": "C2",
@@ -225,7 +245,7 @@
     {
      "codigo": "D1",
      "ejercicio": "curl_maq",
-     "patron": "core_brazos",
+     "patron": "biceps",
      "series": 2,
      "min": 10,
      "max": 12,
@@ -235,7 +255,7 @@
     {
      "codigo": "D2",
      "ejercicio": "triceps_maq",
-     "patron": "core_brazos",
+     "patron": "triceps",
      "series": 2,
      "min": 10,
      "max": 12,
@@ -1324,7 +1344,7 @@
   },
   "face_pull": {
    "n": "Face pull en polea",
-   "categoria": "tiron",
+   "categoria": "espalda_alta",
    "tipo": "aislamiento",
    "equipo": [
     "polea"
@@ -1415,7 +1435,7 @@
   },
   "triceps_polea": {
    "n": "Extensión de tríceps en polea",
-   "categoria": "core_brazos",
+   "categoria": "triceps",
    "tipo": "aislamiento",
    "equipo": [
     "polea"
@@ -1544,7 +1564,10 @@
      ]
     }
    },
-   "foto": "gimnasio/fotos/estacion-dominadas-fondos.jpg"
+   "foto": "gimnasio/fotos/estacion-dominadas-fondos.jpg",
+   "tambien": [
+    "espalda_alta"
+   ]
   },
   "fondos": {
    "n": "Fondos en paralelas",
@@ -2031,7 +2054,7 @@
   },
   "lateral": {
    "n": "Elevaciones laterales",
-   "categoria": "core_brazos",
+   "categoria": "hombro_lateral",
    "tipo": "aislamiento",
    "equipo": [
     "mancuernas"
@@ -2041,7 +2064,7 @@
   },
   "curl_ez": {
    "n": "Curl con barra EZ",
-   "categoria": "core_brazos",
+   "categoria": "biceps",
    "tipo": "aislamiento",
    "equipo": [
     "barra_ez"
@@ -2410,7 +2433,10 @@
    ],
    "cue": "Igual que el jalón, pero aguantás 2 s abajo apretando la espalda y subís en 3 s.",
    "machine": 1,
-   "foto": "gimnasio/fotos/maquina-jalon.jpg"
+   "foto": "gimnasio/fotos/maquina-jalon.jpg",
+   "tambien": [
+    "espalda_alta"
+   ]
   },
   "jalon_1brazo": {
    "n": "Jalón a un brazo en polea alta",
@@ -2482,7 +2508,10 @@
     }
    },
    "foto": "gimnasio/fotos/polea.jpg",
-   "por_lado": "lado"
+   "por_lado": "lado",
+   "tambien": [
+    "espalda_alta"
+   ]
   },
   "curl_fem": {
    "n": "Curl femoral sentado",
@@ -2508,7 +2537,7 @@
   },
   "curl_maq": {
    "n": "Curl de bíceps",
-   "categoria": "core_brazos",
+   "categoria": "biceps",
    "tipo": "aislamiento",
    "equipo": [
     "maquina_curl_biceps"
@@ -2519,7 +2548,7 @@
   },
   "triceps_maq": {
    "n": "Tríceps",
-   "categoria": "core_brazos",
+   "categoria": "triceps",
    "tipo": "aislamiento",
    "equipo": [
     "maquina_triceps"
@@ -2620,12 +2649,79 @@
   },
   "rear_delt_fly": {
    "n": "Vuelos posteriores con mancuernas",
-   "categoria": "tiron",
+   "categoria": "espalda_alta",
    "tipo": "aislamiento",
    "equipo": [
     "mancuernas"
    ],
    "cue": "Torso inclinado, mancuernas livianas. Abrí los brazos hacia los costados con los codos apenas flexionados, apretando atrás del hombro."
+  },
+  "lateral_polea": {
+   "n": "Elevación lateral en polea a una mano",
+   "categoria": "hombro_lateral",
+   "tipo": "aislamiento",
+   "equipo": [
+    "polea"
+   ],
+   "cue": "De costado a la polea baja, agarre con la mano más lejana. Subí el brazo hacia el costado hasta la altura del hombro, con el codo apenas flexionado, y bajá lento.",
+   "por_lado": "lado"
+  },
+  "lateral_acostado": {
+   "n": "Elevación lateral acostado de costado",
+   "categoria": "hombro_lateral",
+   "tipo": "aislamiento",
+   "equipo": [
+    "mancuernas",
+    "banco_regulable"
+   ],
+   "cue": "Acostado de costado sobre el banco inclinado a unos 30°, mancuerna liviana en la mano de arriba. Subí el brazo hasta apenas pasar la vertical y bajá controlado.",
+   "por_lado": "lado"
+  },
+  "curl_db": {
+   "n": "Curl con mancuernas",
+   "categoria": "biceps",
+   "tipo": "aislamiento",
+   "equipo": [
+    "mancuernas"
+   ],
+   "cue": "De pie o sentado, codos pegados al cuerpo y palmas hacia adelante. Subí las mancuernas sin balancearte y bajalas en 2 s."
+  },
+  "curl_martillo": {
+   "n": "Curl martillo con mancuernas",
+   "categoria": "biceps",
+   "tipo": "aislamiento",
+   "equipo": [
+    "mancuernas"
+   ],
+   "cue": "Palmas enfrentadas, como sosteniendo un martillo. Subí sin despegar los codos del cuerpo y bajá lento."
+  },
+  "curl_polea": {
+   "n": "Curl en polea baja",
+   "categoria": "biceps",
+   "tipo": "aislamiento",
+   "equipo": [
+    "polea"
+   ],
+   "cue": "De frente a la polea baja con barra corta o cuerda. Codos fijos al costado; subí hasta el pecho y bajá controlado."
+  },
+  "triceps_nuca": {
+   "n": "Extensión de tríceps sobre la cabeza con mancuerna",
+   "categoria": "triceps",
+   "tipo": "aislamiento",
+   "equipo": [
+    "mancuernas"
+   ],
+   "cue": "Sentado con respaldo, una mancuerna sostenida con las dos manos detrás de la cabeza. Estirá los brazos hacia arriba sin abrir los codos."
+  },
+  "press_frances": {
+   "n": "Press francés con barra EZ",
+   "categoria": "triceps",
+   "tipo": "aislamiento",
+   "equipo": [
+    "barra_ez",
+    "banco_plano"
+   ],
+   "cue": "Acostado, barra EZ con los brazos estirados sobre el pecho. Doblá solo los codos llevando la barra hacia la frente y volvé a estirar."
   }
  }
 }

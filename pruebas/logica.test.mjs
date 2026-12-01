@@ -100,3 +100,41 @@ test('camino completo: registrar dos sesiones y ver sugerencia, récord y rotaci
   assert.deepEqual(records(s2, [s1]), ['sq']);                           // 42,5 × 8 supera a 40 × 10
   assert.equal(consejo(s2.ejercicios[0].sets, rx), null);                // con el peso nuevo todavía no llegó al tope
 });
+
+import { enCategoria, tipoValido, migrarSesiones } from '../logica.js';
+import { readFileSync } from 'node:fs';
+const R = JSON.parse(readFileSync(new URL('../rutina.json', import.meta.url)));
+
+test('grilla: pierna baja a 21 series y aparecen hombro lateral, espalda alta y brazos', () => {
+  const series = {};
+  for (const s of Object.values(R.sesiones)) for (const it of s.superseries.flat()) series[it.patron] = (series[it.patron] || 0) + it.series;
+  assert.equal(series.sentadilla + series.bisagra + series.una_pierna, 21);
+  assert.equal(series.una_pierna, 3);
+  assert.equal(series.hombro_lateral, 3);
+  assert.equal(series.espalda_alta, 3);
+  assert.deepEqual(R.sesiones.A.opcional.map(i => i.patron), ['biceps', 'triceps']);
+  assert.deepEqual(R.sesiones.C.opcional.map(i => i.patron), ['biceps', 'triceps']);
+  assert.notEqual(R.sesiones.A.opcional[0].ejercicio, R.sesiones.C.opcional[0].ejercicio);   // variante distinta
+});
+
+test('cada slot tiene alternativas del mismo patrón con equipo del gimnasio', () => {
+  const E = R.ejercicios, hay = x => x.equipo.every(q => R.equipo_disponible.includes(q));
+  for (const s of Object.values(R.sesiones)) for (const it of [...s.superseries.flat(), ...(s.opcional || [])]) {
+    assert.ok(enCategoria(E[it.ejercicio], it.patron), `${it.ejercicio} no encaja en ${it.patron}`);
+    const alt = Object.entries(E).filter(([id, x]) => id !== it.ejercicio && enCategoria(x, it.patron) && tipoValido(it.patron, x) && hay(x));
+    assert.ok(alt.length >= 2, `${it.codigo} ${it.patron}: solo ${alt.length} alternativas`);
+  }
+  assert.ok(enCategoria(E.jalon_1brazo, 'tiron') && enCategoria(E.jalon_1brazo, 'espalda_alta'));
+  assert.ok(!tipoValido('empuje', E.lateral) && tipoValido('hombro_lateral', E.lateral));
+});
+
+test('migración: conserva lo elegido con Cambiar donde el slot no cambió de patrón', () => {
+  const vieja = structuredClone(R.sesiones);
+  vieja.A.superseries[0][0] = { ...vieja.A.superseries[0][0], ejercicio: 'goblet', min: 10, max: 12 };   // A1 cambiado a mano
+  vieja.A.superseries[2][0] = { codigo: 'C1', ejercicio: 'zancada', patron: 'una_pierna', series: 3, min: 8, max: 12, unidad: 'reps', por_lado: 'pierna' };
+  const m = migrarSesiones(vieja, R.sesiones, R.ejercicios);
+  assert.equal(m.A.superseries[0][0].ejercicio, 'goblet');            // se conserva
+  assert.equal(m.A.superseries[2][0].ejercicio, 'lateral');           // la zancada no encaja en hombro lateral
+  assert.equal(m.A.superseries[2][0].patron, 'hombro_lateral');
+  assert.equal(migrarSesiones(structuredClone(R.sesiones), R.sesiones, R.ejercicios), null);   // sin personalizar: nada que guardar
+});

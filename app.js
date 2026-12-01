@@ -1,5 +1,5 @@
 import { visual } from './figuras.js';
-import { iso, deIso, lunes, diasEntre, UNIDADES, sigUnidad, fmtNum, fmtRx, fmtSets, validar, consejo, metrica, mejorMarca, records, sigRot, csv, nombreArchivo } from './logica.js';
+import { iso, deIso, lunes, diasEntre, UNIDADES, sigUnidad, fmtNum, fmtRx, fmtSets, validar, consejo, metrica, mejorMarca, records, sigRot, csv, nombreArchivo, enCategoria, tipoValido, migrarSesiones } from './logica.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -26,7 +26,8 @@ const mmss = s => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}
 const semCiclo = () => st.ciclo.inicio ? Math.floor(diasEntre(lunes(deIso(st.ciclo.inicio)), lunes(new Date())) / 7) + 1 : 0;
 
 /* ---------- Rutina ---------- */
-const PATRONES = { sentadilla: 'Sentadilla', bisagra: 'Bisagra', empuje: 'Empuje', tiron: 'Tirón', una_pierna: 'Una pierna', core_brazos: 'Core / brazos' };
+const PATRONES = { sentadilla: 'Sentadilla', bisagra: 'Bisagra', una_pierna: 'Una pierna', empuje: 'Empuje', tiron: 'Tirón', espalda_alta: 'Espalda alta', hombro_lateral: 'Hombro lateral', core_brazos: 'Core y cargadas', biceps: 'Bíceps', triceps: 'Tríceps' };
+const ESTRUCTURA = 2;   // subir cuando cambie la grilla de rutina.json, para migrar rutinas personalizadas
 const EQUIPO = { smith: 'Smith', polea: 'polea', step: 'step', banco_plano: 'banco plano', banco_regulable: 'banco regulable', mancuernas: 'mancuernas', barra: 'barra', barra_ez: 'barra EZ', discos: 'discos', estacion_dominadas_fondos: 'estación de dominadas' };
 const eqTxt = x => x.equipo.length ? x.equipo.map(q => EQUIPO[q] || 'máquina').join(' + ') : 'peso corporal';
 const ses = () => st.ciclo.sesiones || DATA.sesiones;
@@ -316,10 +317,11 @@ function volumen() {
     if (lg.tipo === 'cardio') cardio += lg.min;
     else { if (lg.eliptica) cardio += 15; for (const e of lg.ejercicios) hechas[e.patron] = (hechas[e.patron] || 0) + e.sets.length; }
   }
-  const max = Math.max(1, ...Object.keys(PATRONES).map(p => Math.max(hechas[p] || 0, meta[p] || 0)));
+  const pats = Object.keys(PATRONES).filter(p => meta[p] || hechas[p]);
+  const max = Math.max(1, ...pats.map(p => Math.max(hechas[p] || 0, meta[p] || 0)));
   return `<div class="fila fin"><button type="button" class="sec" data-a="sem" data-d="-1" aria-label="Semana anterior">‹</button><span class="eyebrow">Semana del ${corta(a)} al ${corta(b)}</span><button type="button" class="sec" data-a="sem" data-d="1" ${selSem >= 0 ? 'disabled' : ''} aria-label="Semana siguiente">›</button></div>
-  <div class="vol">${Object.entries(PATRONES).map(([p, n]) => `<span>${n}</span><div class="pista"><div class="barra" style="width:${(hechas[p] || 0) / max * 100}%"></div><div class="meta" style="left:calc(${(meta[p] || 0) / max * 100}% - 1px)"></div></div><span class="val">${hechas[p] || 0} / ${meta[p] || 0}</span>`).join('')}</div>
-  <div class="leyenda"><span><i style="width:16px;height:10px;background:var(--accent);border-radius:0 3px 3px 0"></i>series hechas</span><span><i style="width:2px;height:14px;background:var(--ink)"></i>series planificadas</span></div>
+  <div class="vol">${pats.map(p => `<span>${PATRONES[p]}</span><div class="pista"><div class="barra" style="width:${(hechas[p] || 0) / max * 100}%"></div>${meta[p] ? `<div class="meta" style="left:calc(${meta[p] / max * 100}% - 1px)"></div>` : ''}</div><span class="val">${hechas[p] || 0}${meta[p] ? ` / ${meta[p]}` : ''}</span>`).join('')}</div>
+  <div class="leyenda"><span><i style="width:16px;height:10px;background:var(--accent);border-radius:0 3px 3px 0"></i>series hechas</span><span><i style="width:2px;height:14px;background:var(--ink)"></i>series planificadas (sin los bloques opcionales)</span></div>
   <p class="nota">Cardio en la semana: <b class="num">${cardio} min</b>.</p>`;
 }
 function vProgreso() {
@@ -349,7 +351,9 @@ function vProgreso() {
 
 /* ---------- Vista: Rutina y generador ---------- */
 const equipoOk = x => x.equipo.every(q => DATA.equipo_disponible.includes(q));
-const tipoOk = (it, x) => it.patron !== 'core_brazos' ? x.tipo === 'compuesto' : it.opc ? x.tipo === 'aislamiento' : x.tipo === 'core' || x.tipo === 'cargada';
+const tipoOk = (it, x) => tipoValido(it.patron, x);
+// piden un mínimo de fuerza (6 dominadas o 6 fondos): se eligen con Cambiar, la rotación automática no los propone
+const SOLO_A_MANO = ['dominadas', 'fondos'];
 const esEstacion = q => q === 'smith' || q === 'polea' || q.startsWith('maquina') || q.startsWith('estacion');
 function cambiarItem(it, id) {
   const x = lib(id), era = lib(it.ejercicio);
@@ -365,7 +369,7 @@ function proponer() {
     const s = S[k], grupos = [...s.superseries, ...(s.opcional ? [s.opcional] : [])];
     grupos.forEach((b, bi) => b.forEach((it, ii) => {
       const opc = bi >= s.superseries.length, pareja = ii > 0 ? lib(b[0].ejercicio) : null;
-      const cands = Object.entries(DATA.ejercicios).filter(([, x]) => x.categoria === it.patron && tipoOk({ ...it, opc }, x) && equipoOk(x))
+      const cands = Object.entries(DATA.ejercicios).filter(([id, x]) => enCategoria(x, it.patron) && tipoOk(it, x) && equipoOk(x) && !SOLO_A_MANO.includes(id))
         .map(([id, x]) => [id, (id === it.ejercicio ? 6 : 0) + (usados.has(id) ? 30 : 0) + (actuales.has(id) ? 2 : 0) + (pareja && x.equipo.some(q => esEstacion(q) && pareja.equipo.includes(q)) ? 8 : 0) + Math.random() * 3])
         .sort((a, b) => a[1] - b[1]);
       const id = cands.length ? cands[0][0] : it.ejercicio;
@@ -395,7 +399,7 @@ let propuesta = null;
 function dlgCambiar(k, c) {
   const it = items(k).find(x => x.codigo === c), enUso = {};
   for (const kk of Object.keys(ses())) for (const x of items(kk)) enUso[x.ejercicio] = kk;
-  const cands = Object.entries(DATA.ejercicios).filter(([id, x]) => x.categoria === it.patron && equipoOk(x) && id !== it.ejercicio)
+  const cands = Object.entries(DATA.ejercicios).filter(([id, x]) => enCategoria(x, it.patron) && equipoOk(x) && id !== it.ejercicio)
     .sort((a, b) => (tipoOk(it, b[1]) - tipoOk(it, a[1])) || a[1].n.localeCompare(b[1].n));
   abrir(`<span class="eyebrow">${it.codigo} · ${PATRONES[it.patron]}</span><h3>Cambiar ${esc(lib(it.ejercicio).n)}</h3>
   <div class="dl">${cands.map(([id, x]) => `<button type="button" class="op" data-a="elegir" data-k="${k}" data-c="${c}" data-id="${id}">${esc(x.n)}<small>${esc(eqTxt(x))}${x.tipo === 'aislamiento' ? ' · aislamiento' : ''}${enUso[id] ? ` · ya está en Fuerza ${enUso[id]}` : ''}</small></button>`).join('')}</div>
@@ -542,6 +546,12 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
   DATA.cardio_largo.Z15 = { name: 'Elíptica en zona 2', equip: 'Elíptica', seg: [[15, 2]], desc: 'Ritmo constante y cómodo después de la fuerza.' };
   // si la rutina guardada referencia ejercicios que ya no existen, vuelve a la original
   if (st.ciclo.sesiones && !Object.values(st.ciclo.sesiones).every(s => [...s.superseries.flat(), ...(s.opcional || [])].every(it => lib(it.ejercicio)))) st.ciclo.sesiones = null;
+  if ((st.estructura || 1) < ESTRUCTURA) {
+    if (st.ciclo.sesiones) st.ciclo.sesiones = migrarSesiones(st.ciclo.sesiones, DATA.sesiones, DATA.ejercicios);
+    // la sesión en curso pudo tener series del ejercicio viejo en los slots que cambiaron de patrón
+    if (st.draft && ['A', 'C'].includes(st.draft.sesion)) for (const c of ['C1', 'D1', 'D2']) delete st.draft.sets[c];
+    st.estructura = ESTRUCTURA; guardar();
+  }
   if (st.draft && !ses()[st.draft.sesion]) st.draft = null;
   if (st.cardio && !DATA.cardio_largo[st.cardio.key]) st.cardio = null;
   render();

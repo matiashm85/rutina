@@ -95,3 +95,34 @@ export function csv(logs, nombreEj = id => id, nombreCardio = id => id) {
   return '﻿' + filas.map(f => f.map(celda).join(';')).join('\r\n') + '\r\n';
 }
 export const nombreArchivo = (base, fecha, ext) => `${base}-${fecha}`.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '') + '.' + ext;
+
+/* ---------- Slots de la rutina ----------
+   Un ejercicio sirve en un slot si su categoría es el patrón del slot, o si lo lista en `tambien`
+   (por ejemplo, el jalón vale como tirón y como espalda alta). */
+export const enCategoria = (x, p) => x.categoria === p || (x.tambien || []).includes(p);
+/* Slots de los 6 patrones del método: compuestos (o core y cargadas). Slots de torso y brazos agregados: cualquier tipo. */
+export const SLOTS_LIBRES = ['hombro_lateral', 'espalda_alta', 'biceps', 'triceps'];
+export function tipoValido(patron, x) {
+  if (SLOTS_LIBRES.includes(patron)) return true;
+  if (patron === 'core_brazos') return x.tipo === 'core' || x.tipo === 'cargada';
+  return x.tipo === 'compuesto';
+}
+const itemsDe = s => [...s.superseries.flat(), ...(s.opcional || [])];
+/* Lleva una rutina personalizada con "Cambiar" a una estructura nueva: cada slot toma la estructura nueva,
+   pero conserva el ejercicio elegido si sigue en el mismo código y encaja en el patrón del slot.
+   Devuelve null si el resultado es igual a la rutina nueva (no queda nada personalizado). */
+export function migrarSesiones(propias, nuevas, ejercicios) {
+  const out = structuredClone(nuevas);
+  let cambia = false;
+  for (const k of Object.keys(out)) {
+    const viejo = propias?.[k] ? itemsDe(propias[k]) : [];
+    for (const it of itemsDe(out[k])) {
+      const o = viejo.find(v => v.codigo === it.codigo);
+      if (!o || o.ejercicio === it.ejercicio || !ejercicios[o.ejercicio] || !enCategoria(ejercicios[o.ejercicio], it.patron)) continue;
+      for (const c of ['ejercicio', 'unidad', 'min', 'max', 'series_reps']) it[c] = o[c];
+      if (o.por_lado) it.por_lado = o.por_lado; else delete it.por_lado;
+      cambia = true;
+    }
+  }
+  return cambia ? out : null;
+}
