@@ -176,5 +176,7 @@ button:disabled{opacity:.45;cursor:default}
 .campos{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .campos input.campo{font-family:var(--f-mono)}
 input.campo.falta{border-color:var(--z4);border-width:2px}
-label.foto{align-self:flex-start}
+label.foto{align-self:stretch;justify-content:center}
+label.foto.ocupado{opacity:.6;pointer-events:none}
+input.campo.leido{border-color:var(--accent);border-width:2px;background:color-mix(in srgb,var(--accent) 10%,var(--surface))}
 #cfoto{width:100%;border-radius:8px;border:1px solid var(--line)}

@@ -1,7 +1,7 @@
 // Correr desde app/:  node --test pruebas/logica.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { iso, deIso, lunes, diasEntre, fmtRx, fmtSets, fmtPeso, sigUnidad, validar, completo, consejo, metrica, mejorMarca, records, sigRot, csv, nombreArchivo, maqDe, velMedia, validarCardio, fmtCardio } from '../logica.js';
+import { iso, deIso, lunes, diasEntre, fmtRx, fmtSets, fmtPeso, sigUnidad, validar, completo, consejo, metrica, mejorMarca, records, sigRot, csv, nombreArchivo, maqDe, velMedia, validarCardio, fmtCardio, leerPantalla } from '../logica.js';
 
 const rx = { series: 3, min: 8, max: 10, unidad: 'reps' };
 const fuerza = (fecha, sesion, ejercicios, extra = {}) => ({ id: fecha + sesion, fecha, tipo: 'fuerza', sesion, min: 35, ejercicios, ...extra });
@@ -84,10 +84,33 @@ test('planilla CSV: una fila por serie, coma decimal y sin fórmulas', () => {
   ], id => 'Sentadilla', id => 'Zona 2');
   const filas = out.replace('﻿', '').trim().split('\r\n');
   assert.equal(filas.length, 4);
-  assert.equal(filas[0].split(';').length, 15);
-  assert.equal(filas[1], `2026-11-09;fuerza;A;Sentadilla;1;42,5;lb;10;repeticiones;35;"'=SUMA(A1); ""ojo""";;;;`);
-  assert.equal(filas[2], '2026-11-10;cardio;Zona 2;;;;;;;45;;;;;');
-  assert.equal(filas[3], '2026-11-11;cardio;Zona 2;;;;;;;15;;Caminata inclinada;1,2;4,8;8');
+  assert.equal(filas[0].split(';').length, 17);
+  assert.equal(filas[1], `2026-11-09;fuerza;A;Sentadilla;1;42,5;lb;10;repeticiones;35;"'=SUMA(A1); ""ojo""";;;;;;`);
+  assert.equal(filas[2], '2026-11-10;cardio;Zona 2;;;;;;;45;;;;;;;');
+  assert.equal(filas[3], '2026-11-11;cardio;Zona 2;;;;;;;15;;Caminata inclinada;1,2;4,8;8;;');
+});
+
+test('leer pantalla: cinta Life Fitness con millas y ritmo', () => {
+  // posiciones aproximadas de la foto de la cinta (valores arriba, etiquetas abajo, en columnas)
+  const w = (text, x0, y0, x1, y1) => ({ text, x0, y0, x1, y1 });
+  const words = [
+    w('You', 550, 785, 600, 815), w('have', 605, 785, 670, 815), w('completed', 675, 785, 810, 815),
+    w('137', 272, 870, 358, 918), w('Calories', 276, 930, 350, 952),
+    w('0.77', 487, 866, 590, 914), w('Distance', 489, 927, 580, 950), w('(mi)', 584, 927, 612, 950),
+    w('15:01', 706, 862, 832, 910), w('Time', 705, 922, 752, 945), w('Elapsed', 756, 922, 830, 945), w('(min)', 834, 922, 880, 945),
+    w('14:59', 708, 956, 838, 1003), w('Time', 708, 1015, 752, 1038), w('Remain', 756, 1015, 830, 1038), w('(min)', 834, 1015, 880, 1038),
+    w('19:24', 925, 858, 1058, 906), w('Avg', 922, 918, 958, 941), w('Pace', 962, 918, 1006, 941), w('(min/mi)', 1010, 918, 1097, 941),
+    w('151', 1150, 853, 1236, 900), w('Avg', 1146, 914, 1182, 937), w('HR', 1186, 914, 1212, 937), w('(bpm)', 1216, 914, 1278, 937),
+  ];
+  const r = leerPantalla(words);
+  assert.equal(r.kcal, 137);
+  assert.equal(r.km, 1.24);       // 0,77 mi
+  assert.equal(r.uDist, 'mi');
+  assert.equal(r.min, 15);        // 15:01, no el tiempo restante
+  assert.equal(r.vel, 5);         // 19:24 min/mi ≈ 3,09 mph ≈ 5 km/h
+  assert.equal(r.fc, 151);
+  assert.equal(r.incl, undefined);
+  assert.deepEqual(leerPantalla([w('hola', 0, 0, 10, 10)]), {});
 });
 
 test('cardio: máquina sugerida, datos válidos y velocidad media', () => {

@@ -85,7 +85,7 @@ export const MAQUINAS = {
   caminata: 'Caminata inclinada',
 };
 /* Límites razonables para cada dato que muestra la máquina. */
-const LIM_CARDIO = { min: [1, 300], km: [0.01, 100], vel: [0.5, 40], incl: [0, 30] };
+const LIM_CARDIO = { min: [1, 300], km: [0.01, 100], vel: [0.5, 40], incl: [0, 30], kcal: [1, 3000], fc: [40, 220] };
 export const validarCardio = (campo, v) => Number.isFinite(v) && v >= LIM_CARDIO[campo][0] && v <= LIM_CARDIO[campo][1];
 /* Velocidad media en km/h a partir de la distancia y los minutos. */
 export const velMedia = (km, min) => km > 0 && min > 0 ? Math.round(km / (min / 60) * 10) / 10 : null;
@@ -98,6 +98,58 @@ export function maqDe(equip = '') {
   if (e.includes('líptica')) return 'eliptica';
   return null;
 }
+/* ---------- Leer la pantalla de la máquina (palabras de un OCR con su posición) ----------
+   Cada dato se busca por su etiqueta ("Calories", "Distance (mi)", "Time Elapsed", "Avg Pace (min/mi)",
+   "Avg HR", "Speed", "Incline") y se toma el número más cercano justo arriba, o a la izquierda en la misma línea.
+   Devuelve todo en km, km/h y minutos. words: [{ text, x0, y0, x1, y1 }] */
+export const MI = 1.609344;
+const ETIQUETAS = [
+  ['kcal', /^(calor|kcal|cal$)/i],
+  ['dist', /^(distan|dist$)/i],
+  ['min', /^(elapsed|transcurr|duraci|workout)/i],
+  ['ritmo', /^(pace|ritmo)/i],
+  ['fc', /^(hr|bpm|heart|pulso|fc$)/i],
+  ['vel', /^(speed|veloc|mph$)/i],
+  ['incl', /^(incline|inclin|grade)/i],
+];
+const NUM = /^\d{1,4}([.,:]\d{1,2})?$/;
+const aMin = s => { const m = s.match(/^(\d+):(\d{2})$/); return m ? +m[1] + +m[2] / 60 : parseFloat(s.replace(',', '.')); };
+export function leerPantalla(words) {
+  const ws = words.map(w => ({ ...w, t: String(w.text || '').trim().replace(/[^\w.,:/()%]/g, '') })).filter(w => w.t);
+  const nums = ws.filter(w => NUM.test(w.t));
+  const usados = new Set(), out = {};
+  const unidadJunto = l => {
+    const h = l.y1 - l.y0, vec = ws.filter(w => w !== l && Math.abs((w.y0 + w.y1) / 2 - (l.y0 + l.y1) / 2) < h && w.x0 >= l.x0 && w.x0 - l.x1 < h * 8);
+    const txt = vec.map(w => w.t.toLowerCase()).join(' ') + ' ' + l.t.toLowerCase();
+    return /mi\b|mph|\/mi/.test(txt) ? 'mi' : /km/.test(txt) ? 'km' : null;
+  };
+  for (const [campo, re] of ETIQUETAS) {
+    if (out[campo] != null) continue;
+    for (const l of ws.filter(w => re.test(w.t))) {
+      const h = l.y1 - l.y0, cx = (l.x0 + l.x1) / 2;
+      let mejor = null, dist = Infinity;
+      for (const n of nums) {
+        if (usados.has(n)) continue;
+        const ncx = (n.x0 + n.x1) / 2, arriba = n.y1 <= l.y0 + h * .5 && l.y0 - n.y1 < h * 4 && ncx > l.x0 - h * 3 && n.x0 < l.x1 + h;
+        const izq = Math.abs((n.y0 + n.y1) / 2 - (l.y0 + l.y1) / 2) < h && n.x1 <= l.x0 && l.x0 - n.x1 < h * 6;
+        const d = arriba ? (l.y0 - n.y1) + Math.abs(ncx - cx) * .3 : izq ? (l.x0 - n.x1) + h * 2 : Infinity;
+        if (d < dist) { dist = d; mejor = n; }
+      }
+      if (!mejor) continue;
+      usados.add(mejor);
+      const u = unidadJunto(l), v = mejor.t;
+      if (campo === 'min') out.min = Math.round(aMin(v));
+      else if (campo === 'ritmo') { const p = aMin(v); if (p > 0) { out.vel = Math.round(60 / p * (u === 'mi' ? MI : 1) * 10) / 10; out.uDist ??= u; } }
+      else if (campo === 'dist') { const x = parseFloat(v.replace(',', '.')); out.km = Math.round(x * (u === 'mi' ? MI : 1) * 100) / 100; out.uDist = u; }
+      else if (campo === 'vel') out.vel = Math.round(parseFloat(v.replace(',', '.')) * (u === 'mi' ? MI : 1) * 10) / 10;
+      else out[campo] = parseFloat(v.replace(',', '.'));
+      break;
+    }
+  }
+  for (const c of ['min', 'km', 'vel', 'incl', 'kcal', 'fc']) if (out[c] != null && !validarCardio(c, out[c])) delete out[c];
+  return out;
+}
+
 /* "Elíptica · 2,1 km · 8,4 km/h · 3 %" con lo que se haya cargado. */
 export function fmtCardio(l) {
   const p = [];
@@ -105,6 +157,8 @@ export function fmtCardio(l) {
   if (l.km != null) p.push(`${fmtNum(l.km)} km`);
   if (l.vel != null) p.push(`${fmtNum(l.vel)} km/h`);
   if (l.incl != null) p.push(`${fmtNum(l.incl)} % de inclinación`);
+  if (l.kcal != null) p.push(`${fmtNum(l.kcal)} kcal`);
+  if (l.fc != null) p.push(`FC ${fmtNum(l.fc)}`);
   return p.join(' · ');
 }
 
@@ -116,11 +170,11 @@ const celda = v => {
 };
 /* Una fila por serie de fuerza y una por sesión de cardio. Separador ; y coma decimal, como espera una planilla en español. */
 export function csv(logs, nombreEj = id => id, nombreCardio = id => id) {
-  const filas = [['fecha', 'tipo', 'sesion', 'ejercicio', 'serie', 'carga', 'unidad_carga', 'repeticiones_o_segundos', 'medida', 'minutos', 'nota', 'maquina', 'distancia_km', 'velocidad_kmh', 'inclinacion_pct']];
+  const filas = [['fecha', 'tipo', 'sesion', 'ejercicio', 'serie', 'carga', 'unidad_carga', 'repeticiones_o_segundos', 'medida', 'minutos', 'nota', 'maquina', 'distancia_km', 'velocidad_kmh', 'inclinacion_pct', 'kcal_maquina', 'fc_promedio']];
   const dec = v => v == null ? '' : String(v).replace('.', ',');
   for (const l of logs) {
-    if (l.tipo === 'cardio') { filas.push([l.fecha, 'cardio', nombreCardio(l.sesion), '', '', '', '', '', '', l.min, l.nota || '', l.maquina ? MAQUINAS[l.maquina] || l.maquina : '', dec(l.km), dec(l.vel), dec(l.incl)]); continue; }
-    const resto = [l.nota || '', '', '', '', ''];
+    if (l.tipo === 'cardio') { filas.push([l.fecha, 'cardio', nombreCardio(l.sesion), '', '', '', '', '', '', l.min, l.nota || '', l.maquina ? MAQUINAS[l.maquina] || l.maquina : '', dec(l.km), dec(l.vel), dec(l.incl), dec(l.kcal), dec(l.fc)]); continue; }
+    const resto = [l.nota || '', '', '', '', '', '', ''];
     if (!l.ejercicios.length) filas.push([l.fecha, 'fuerza', l.sesion, '', '', '', '', '', '', l.min, ...resto]);
     for (const e of l.ejercicios) e.sets.forEach((s, i) => filas.push([l.fecha, 'fuerza', l.sesion, nombreEj(e.id), i + 1, dec(s.kg), s.kg == null ? '' : UNIDADES[e.u || 'kg'].t, s.reps, e.unidad === 's' ? 'segundos' : 'repeticiones', l.min, ...resto]));
   }

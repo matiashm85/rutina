@@ -1,5 +1,5 @@
 import { visual } from './figuras.js';
-import { iso, deIso, lunes, diasEntre, UNIDADES, sigUnidad, fmtNum, fmtRx, fmtSets, validar, consejo, metrica, mejorMarca, records, sigRot, csv, nombreArchivo, enCategoria, tipoValido, migrarSesiones, MAQUINAS, validarCardio, velMedia, maqDe, fmtCardio } from './logica.js';
+import { iso, deIso, lunes, diasEntre, UNIDADES, sigUnidad, fmtNum, fmtRx, fmtSets, validar, consejo, metrica, mejorMarca, records, sigRot, csv, nombreArchivo, enCategoria, tipoValido, migrarSesiones, MAQUINAS, validarCardio, velMedia, maqDe, fmtCardio, leerPantalla, MI } from './logica.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -272,30 +272,35 @@ function finCardio(min) {
 }
 
 /* ---------- Vista: datos del cardio (máquina, distancia, velocidad, inclinación) ---------- */
-const CAMPOS_C = [['min', 'Minutos', 'numeric'], ['km', 'Distancia (km)', 'decimal'], ['vel', 'Velocidad media (km/h)', 'decimal'], ['incl', 'Inclinación (%)', 'decimal']];
+/* Distancia y velocidad se guardan en km y km/h; el formulario puede mostrarlas en millas, como la cinta. */
+const CAMPOS_C = [['min', 'Minutos', 'numeric'], ['km', 'Distancia', 'decimal'], ['vel', 'Velocidad media', 'decimal'], ['incl', 'Inclinación (%)', 'decimal'], ['kcal', 'Calorías de la máquina', 'numeric'], ['fc', 'FC promedio (lpm)', 'numeric']];
+const uTxt = (c, mi) => c === 'km' ? (mi ? ' (mi)' : ' (km)') : c === 'vel' ? (mi ? ' (mph)' : ' (km/h)') : '';
+const aForm = (c, v, mi) => v == null ? '' : fmtNum(mi && (c === 'km' || c === 'vel') ? Math.round(v / MI * (c === 'km' ? 100 : 10)) / (c === 'km' ? 100 : 10) : v);
 function vCardioDatos(id) {
   const nuevo = id === 'nuevo', l = nuevo ? null : st.logs.find(x => x.id === id && x.tipo === 'cardio');
   if (!nuevo && !l) return vHoy();
-  const maq = l ? l.maquina || '' : '', val = c => l?.[c] != null ? String(l[c]) : '';
+  const mi = st.ajustes.distU === 'mi';
+  const maq = l ? l.maquina || '' : '', val = c => aForm(c, l?.[c], mi);
   const calc = l && l.vel == null ? velMedia(l.km, l.min) : null;
   return `<header class="top"><a class="back" href="#hoy">‹ Hoy</a><span class="eyebrow">${nuevo ? 'Cardio hecho por tu cuenta' : `${conDia(l.fecha)} · ${l.min} min`}</span><h1>${nuevo ? 'Cargar un cardio' : esc(nomCardio(l))}</h1></header>
-  <form id="cdf" class="card" data-id="${esc(id)}" onsubmit="return false">
+  <form id="cdf" class="card" data-id="${esc(id)}" data-u="${mi ? 'mi' : 'km'}" onsubmit="return false">
     <h3>¿Qué hiciste?</h3>
     <div class="maqs" role="radiogroup" aria-label="Máquina">${Object.entries(MAQUINAS).map(([k, n]) => `<label><input type="radio" name="maq" value="${k}" ${k === maq ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div>
     <h3>Lo que mostró la pantalla</h3>
-    <p class="nota">Todo es opcional. Si cargás distancia y minutos, la velocidad media se calcula sola.</p>
-    <div class="campos">${CAMPOS_C.map(([c, t, im]) => `<label class="campo-l">${t}<input class="campo" name="${c}" type="text" inputmode="${im}" autocomplete="off" value="${val(c).replace('.', ',')}"${c === 'vel' && calc ? ` placeholder="${fmtNum(calc)} (calculada)"` : ''}></label>`).join('')}
-      ${nuevo ? `<label class="campo-l">Fecha<input class="campo" name="fecha" type="date" value="${iso(new Date())}" max="${iso(new Date())}"></label>` : ''}</div>
-    <label class="btn sec foto">Ver una foto de la pantalla<input type="file" accept="image/*" capture="environment" data-s="cfoto" hidden></label>
+    <label class="btn foto">Leer una foto de la pantalla<input type="file" accept="image/*" data-s="cfoto" hidden></label>
+    <p class="nota" id="cfoto-n">La foto se lee en el celular y no se guarda. Revisá los números antes de guardar. La primera vez necesita conexión para bajar el lector (unos 10 MB).</p>
     <img id="cfoto" alt="Foto de la pantalla de la máquina" hidden>
-    <p class="nota" id="cfoto-n" hidden>La foto queda solo en pantalla mientras copiás los números: no se guarda.</p>
+    <div class="fila fin"><p class="nota">Todo es opcional. Con distancia y minutos, la velocidad se calcula sola.</p><button type="button" class="sec" data-a="c-unidad">${mi ? 'Usar km' : 'Usar millas'}</button></div>
+    <div class="campos">${CAMPOS_C.map(([c, t, im]) => `<label class="campo-l"><span>${t}<span class="u">${uTxt(c, mi)}</span></span><input class="campo" name="${c}" type="text" inputmode="${im}" autocomplete="off" value="${val(c)}"${c === 'vel' && calc ? ` placeholder="${aForm('vel', calc, mi)} (calculada)"` : ''}></label>`).join('')}
+      ${nuevo ? `<label class="campo-l">Fecha<input class="campo" name="fecha" type="date" value="${iso(new Date())}" max="${iso(new Date())}"></label>` : ''}</div>
     <button type="button" class="pri" data-a="c-guardar">Guardar</button>
     ${nuevo ? '' : '<a class="btn" href="#hoy">Ahora no</a>'}
   </form>`;
 }
 function guardarCardioDatos() {
   const f = $('#cdf'), id = f.dataset.id, nuevo = id === 'nuevo';
-  const num = c => { const s = f.elements[c]?.value.trim().replace(',', '.'); return s ? (/^\d+(\.\d+)?$/.test(s) ? parseFloat(s) : NaN) : null; };
+  const mi = f.dataset.u === 'mi';
+  const num = c => { const s = f.elements[c]?.value.trim().replace(',', '.'); if (!s) return null; if (!/^\d+(\.\d+)?$/.test(s)) return NaN; const x = parseFloat(s); return mi && (c === 'km' || c === 'vel') ? Math.round(x * MI * 100) / 100 : x; };
   const v = {};
   for (const [c, t] of CAMPOS_C) {
     const x = num(c);
@@ -311,9 +316,60 @@ function guardarCardioDatos() {
   if (!l) return;
   if (maq) l.maquina = maq;
   if (v.min) l.min = v.min;
-  for (const c of ['km', 'vel', 'incl']) if (v[c] != null) l[c] = v[c]; else delete l[c];
+  for (const c of ['km', 'vel', 'incl', 'kcal', 'fc']) if (v[c] != null) l[c] = c === 'vel' ? Math.round(v[c] * 10) / 10 : v[c]; else delete l[c];
   if (l.vel == null) { const m = velMedia(l.km, l.min); if (m != null && validarCardio('vel', m)) l.vel = m; }
   guardar(); toast('Cardio guardado'); location.hash = '#hoy';
+}
+/* Pasa los campos de distancia y velocidad entre km y millas sin perder lo escrito. */
+function unidadCardio(u) {
+  const f = $('#cdf'); if (!f || f.dataset.u === u) return;
+  const mi = u === 'mi', k = mi ? 1 / MI : MI;
+  for (const [c, d] of [['km', 100], ['vel', 10]]) {
+    const el = f.elements[c], x = parseFloat(el.value.replace(',', '.'));
+    if (Number.isFinite(x)) el.value = fmtNum(Math.round(x * k * d) / d);
+    el.closest('label').querySelector('.u').textContent = uTxt(c, mi);
+  }
+  f.dataset.u = u; st.ajustes.distU = u; guardar();
+  f.querySelector('[data-a="c-unidad"]').textContent = mi ? 'Usar km' : 'Usar millas';
+  f.elements.vel.dispatchEvent(new Event('input', { bubbles: true }));
+}
+/* Lee la foto en el celular (Tesseract, se baja la primera vez) y llena los campos que reconoce. */
+let ocr = null;
+const TESSERACT = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+const cargarScript = src => new Promise((ok, mal) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = mal; document.head.appendChild(s); });
+async function achicar(file, max = 1600) {
+  const img = await createImageBitmap(file), k = Math.min(1, max / Math.max(img.width, img.height));
+  const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); return c;
+}
+function binarizar(src, umbral = 170) {
+  const c = document.createElement('canvas'); c.width = src.width; c.height = src.height;
+  const x = c.getContext('2d'); x.drawImage(src, 0, 0);
+  const d = x.getImageData(0, 0, c.width, c.height), p = d.data;
+  for (let i = 0; i < p.length; i += 4) { const v = .299 * p[i] + .587 * p[i + 1] + .114 * p[i + 2] > umbral ? 0 : 255; p[i] = p[i + 1] = p[i + 2] = v; }
+  x.putImageData(d, 0, 0); return c;
+}
+async function leerFoto(file) {
+  const nota = $('#cfoto-n'), boton = $('label.foto');
+  nota.textContent = 'Leyendo los números de la foto…'; boton.classList.add('ocupado');
+  try {
+    if (!window.Tesseract) await cargarScript(TESSERACT);
+    ocr ??= await Tesseract.createWorker('eng');
+    // Dos pasadas: una en blanco y negro (los números salen limpios en pantallas de texto claro sobre fondo de color)
+    // y otra normal (encuentra mejor las etiquetas y las pantallas de texto oscuro). Lo que falte en la primera sale de la segunda.
+    const gris = await achicar(file), bn = binarizar(gris);
+    const pal = async c => ((await ocr.recognize(c)).data.words || []).map(w => ({ text: w.text, ...w.bbox }));
+    const wBn = await pal(bn), wGris = await pal(gris);
+    const r = { ...leerPantalla(wGris), ...leerPantalla([...wBn, ...wGris.filter(w => !/\d/.test(w.text))]) };
+    const f = $('#cdf'); if (!f) return;
+    if (r.uDist) unidadCardio(r.uDist);
+    const mi = f.dataset.u === 'mi'; let n = 0;
+    for (const c of ['min', 'km', 'vel', 'incl', 'kcal', 'fc']) if (r[c] != null) { const el = f.elements[c]; el.value = aForm(c, r[c], mi); el.classList.add('leido'); el.classList.remove('falta'); n++; }
+    f.elements.vel.dispatchEvent(new Event('input', { bubbles: true }));
+    nota.textContent = n ? `Leí ${n} ${n === 1 ? 'dato' : 'datos'} de la foto (resaltados)${r.uDist === 'mi' ? ', en millas como la máquina' : ''}. Revisalos antes de guardar.` : 'No encontré datos en la foto. Probá con otra más de frente y sin reflejos, o cargalos a mano.';
+  } catch {
+    nota.textContent = 'No se pudo leer la foto. Si es la primera vez, hace falta conexión para bajar el lector. Podés cargar los datos a mano.';
+  } finally { boton.classList.remove('ocupado'); }
 }
 function tickCardio() {
   const d = st.cardio;
@@ -534,6 +590,7 @@ const A = {
   'e-ini': () => { if (st.cardio && st.cardio.key !== 'Z15') { toast('Ya tenés un cardio en curso'); return; } st.cardio ??= { key: 'Z15', inicio: Date.now(), pausa: null }; segPrev = null; guardar(); location.hash = '#cardio/Z15'; },
   'e-hecha': b => { const f = st.logs.find(l => l.id === b.dataset.id); if (!f) return; const l = { id: Date.now().toString(36), fecha: f.fecha, tipo: 'cardio', sesion: 'Z15', min: 15, maquina: 'eliptica' }; st.logs.push(l); guardar(); location.hash = '#cdatos/' + l.id; },
   'c-guardar': () => guardarCardioDatos(),
+  'c-unidad': () => { const f = $('#cdf'); if (f) unidadCardio(f.dataset.u === 'mi' ? 'km' : 'mi'); },
   'c-ini': b => { st.cardio = { key: b.dataset.k, inicio: Date.now(), pausa: null }; segPrev = null; guardar(); render(); },
   'c-pausa': () => { const d = st.cardio; if (d.pausa) { d.inicio += Date.now() - d.pausa; d.pausa = null; } else d.pausa = Date.now(); guardar(); render(); },
   'c-fin': () => { const d = st.cardio, min = Math.round(((d.pausa ?? Date.now()) - d.inicio) / 6e4); if (min < 1) { toast('Todavía no pasó ni un minuto'); return; } if (confirm(`¿Terminar ahora y guardar ${min} min?`)) finCardio(min); },
@@ -570,8 +627,8 @@ document.addEventListener('input', e => {
   }
   const f = t.closest('#cdf');
   if (f && t.matches('input.campo')) {
-    t.classList.remove('falta');
-    const n = c => parseFloat((f.elements[c]?.value || '').replace(',', '.')), m = velMedia(n('km'), n('min'));
+    if (e.isTrusted) t.classList.remove('falta', 'leido');
+    const n = c => parseFloat((f.elements[c]?.value || '').replace(',', '.')), m = velMedia(n('km'), n('min'));   // en la unidad del formulario
     f.elements.vel.placeholder = m != null ? `${fmtNum(m)} (calculada)` : '';
   }
 });
@@ -587,7 +644,8 @@ document.addEventListener('change', e => {
   else if (s === 'importar') { if (t.files[0]) importar(t.files[0]); return; }
   else if (s === 'cfoto') {
     const img = $('#cfoto'), file = t.files[0];
-    if (file && img) { if (img.src) URL.revokeObjectURL(img.src); img.src = URL.createObjectURL(file); img.hidden = false; $('#cfoto-n').hidden = false; img.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+    if (file && img) { if (img.src) URL.revokeObjectURL(img.src); img.src = URL.createObjectURL(file); img.hidden = false; leerFoto(file); }
+    t.value = '';
     return;
   }
   guardar(); render();
