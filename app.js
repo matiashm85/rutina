@@ -1,5 +1,5 @@
 import { visual } from './figuras.js';
-import { iso, deIso, lunes, diasEntre, UNIDADES, sigUnidad, fmtNum, fmtRx, fmtSets, validar, consejo, metrica, mejorMarca, records, sigRot, csv, nombreArchivo, enCategoria, tipoValido, migrarSesiones } from './logica.js';
+import { iso, deIso, lunes, diasEntre, UNIDADES, sigUnidad, fmtNum, fmtRx, fmtSets, validar, consejo, metrica, mejorMarca, records, sigRot, csv, nombreArchivo, enCategoria, tipoValido, migrarSesiones, MAQUINAS, validarCardio, velMedia, maqDe, fmtCardio } from './logica.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -42,6 +42,12 @@ const ultimoDe = f => { for (let i = st.logs.length - 1; i >= 0; i--) if (f(st.l
 const proxFuerza = () => sigRot(Object.keys(ses()), ultimoDe(l => l.tipo === 'fuerza')?.sesion);
 const proxCardio = () => sigRot(LARGOS, ultimoDe(l => l.tipo === 'cardio' && LARGOS.includes(l.sesion))?.sesion);
 const elipticaHecha = l => l.eliptica || st.logs.some(x => x.tipo === 'cardio' && x.sesion === 'Z15' && x.fecha === l.fecha);
+/* Nombre de un cardio guardado: el planificado (con la máquina si se eligió otra) o, si se cargó suelto, la máquina. */
+function nomCardio(l) {
+  const v = DATA.cardio_largo[l.sesion], m = l.maquina && MAQUINAS[l.maquina];
+  if (!v) return m || 'Cardio';
+  return m && m !== v.equip ? `${v.name} · ${m}` : v.name;
+}
 
 const fcmax = () => st.ajustes.fcmax || 220 - st.ajustes.edad;
 function zona(z) {
@@ -127,14 +133,15 @@ function vHoy() {
   h += `<section class="card plan"><span class="eyebrow">Cardio largo · opcional · ${totalCardio(v)} min</span><h3>${esc(v.name)}</h3>${perfil(v)}
     <p class="nota">Si la semana te lo permite, sumá un día de cardio largo. <b>${esc(v.equip)}.</b> ${esc(v.desc)}</p>
     <a class="btn" href="#cardio/${c}">Empezar ${esc(v.name)}</a>
-    <div class="fila"><span class="nota">O elegir otro:</span>${LARGOS.filter(x => x !== c).map(o => `<a class="btn sec" href="#cardio/${o}">${esc(C[o].name)}</a>`).join('')}</div></section>`;
+    <div class="fila"><span class="nota">O elegir otro:</span>${LARGOS.filter(x => x !== c).map(o => `<a class="btn sec" href="#cardio/${o}">${esc(C[o].name)}</a>`).join('')}</div>
+    <a class="btn sec" href="#cdatos/nuevo">Ya hice un cardio: cargarlo</a></section>`;
   const a = iso(lunes(hoy)), sem = st.logs.filter(l => l.fecha >= a);
   const nf = new Set(sem.filter(l => l.tipo === 'fuerza').map(l => l.fecha)).size, nl = sem.filter(l => l.tipo === 'cardio' && LARGOS.includes(l.sesion)).length;
   const min = sem.reduce((s, l) => s + (l.tipo === 'cardio' ? l.min : l.eliptica ? 15 : 0), 0);
   h += `<h2>Esta semana</h2><section class="card"><div class="fila fin"><span>Días de fuerza</span><b class="num">${nf} de 3</b></div><div class="fila fin"><span>Cardio largo</span><b class="num">${nl}</b></div><div class="fila fin"><span>Cardio en total</span><b class="num">${min} min</b></div>`;
   if (!sem.length) h += '<p class="nota">Todavía no entrenaste esta semana. El método pide 2 o 3 días de fuerza, los que puedas.</p>';
   h += '</section>';
-  const filas = [...sem.map(l => ({ f: l.fecha, t: l.tipo === 'fuerza' ? `Fuerza ${l.sesion}${l.eliptica ? ' + elíptica' : ''}` : (C[l.sesion]?.name || 'Cardio'), d: `${l.min} min` }))];
+  const filas = [...sem.map(l => ({ f: l.fecha, t: l.tipo === 'fuerza' ? `Fuerza ${l.sesion}${l.eliptica ? ' + elíptica' : ''}` : nomCardio(l), d: `${l.min} min` }))];
   if (filas.length) h += `<div class="semana">${filas.map(r => `<div class="dia"><span class="dn">${DIAS[deIso(r.f).getDay()].slice(0, 3)} ${deIso(r.f).getDate()}</span><span>${esc(r.t)}</span><span class="de">${r.d}</span></div>`).join('')}</div>`;
   return h;
 }
@@ -257,10 +264,56 @@ function vCardio(key) {
 }
 let segPrev = null;
 function finCardio(min) {
-  const d = st.cardio;
-  st.logs.push({ id: Date.now().toString(36), fecha: iso(new Date(d.inicio)), tipo: 'cardio', sesion: d.key, min });
+  const d = st.cardio, l = { id: Date.now().toString(36), fecha: iso(new Date(d.inicio)), tipo: 'cardio', sesion: d.key, min };
+  const m = maqDe(DATA.cardio_largo[d.key]?.equip); if (m) l.maquina = m;
+  st.logs.push(l);
   st.cardio = null; segPrev = null; guardar(); beep(3); toast(`Cardio guardado: ${min} min`);
-  if (location.hash.startsWith('#cardio')) location.hash = '#hoy'; else render();
+  if (location.hash.startsWith('#cardio')) location.hash = '#cdatos/' + l.id; else render();
+}
+
+/* ---------- Vista: datos del cardio (máquina, distancia, velocidad, inclinación) ---------- */
+const CAMPOS_C = [['min', 'Minutos', 'numeric'], ['km', 'Distancia (km)', 'decimal'], ['vel', 'Velocidad media (km/h)', 'decimal'], ['incl', 'Inclinación (%)', 'decimal']];
+function vCardioDatos(id) {
+  const nuevo = id === 'nuevo', l = nuevo ? null : st.logs.find(x => x.id === id && x.tipo === 'cardio');
+  if (!nuevo && !l) return vHoy();
+  const maq = l ? l.maquina || '' : '', val = c => l?.[c] != null ? String(l[c]) : '';
+  const calc = l && l.vel == null ? velMedia(l.km, l.min) : null;
+  return `<header class="top"><a class="back" href="#hoy">‹ Hoy</a><span class="eyebrow">${nuevo ? 'Cardio hecho por tu cuenta' : `${conDia(l.fecha)} · ${l.min} min`}</span><h1>${nuevo ? 'Cargar un cardio' : esc(nomCardio(l))}</h1></header>
+  <form id="cdf" class="card" data-id="${esc(id)}" onsubmit="return false">
+    <h3>¿Qué hiciste?</h3>
+    <div class="maqs" role="radiogroup" aria-label="Máquina">${Object.entries(MAQUINAS).map(([k, n]) => `<label><input type="radio" name="maq" value="${k}" ${k === maq ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div>
+    <h3>Lo que mostró la pantalla</h3>
+    <p class="nota">Todo es opcional. Si cargás distancia y minutos, la velocidad media se calcula sola.</p>
+    <div class="campos">${CAMPOS_C.map(([c, t, im]) => `<label class="campo-l">${t}<input class="campo" name="${c}" type="text" inputmode="${im}" autocomplete="off" value="${val(c).replace('.', ',')}"${c === 'vel' && calc ? ` placeholder="${fmtNum(calc)} (calculada)"` : ''}></label>`).join('')}
+      ${nuevo ? `<label class="campo-l">Fecha<input class="campo" name="fecha" type="date" value="${iso(new Date())}" max="${iso(new Date())}"></label>` : ''}</div>
+    <label class="btn sec foto">Ver una foto de la pantalla<input type="file" accept="image/*" capture="environment" data-s="cfoto" hidden></label>
+    <img id="cfoto" alt="Foto de la pantalla de la máquina" hidden>
+    <p class="nota" id="cfoto-n" hidden>La foto queda solo en pantalla mientras copiás los números: no se guarda.</p>
+    <button type="button" class="pri" data-a="c-guardar">Guardar</button>
+    ${nuevo ? '' : '<a class="btn" href="#hoy">Ahora no</a>'}
+  </form>`;
+}
+function guardarCardioDatos() {
+  const f = $('#cdf'), id = f.dataset.id, nuevo = id === 'nuevo';
+  const num = c => { const s = f.elements[c]?.value.trim().replace(',', '.'); return s ? (/^\d+(\.\d+)?$/.test(s) ? parseFloat(s) : NaN) : null; };
+  const v = {};
+  for (const [c, t] of CAMPOS_C) {
+    const x = num(c);
+    if (x == null) { if (c === 'min' && nuevo) { f.elements.min.classList.add('falta'); toast('Faltan los minutos'); return; } continue; }
+    if (!validarCardio(c, x)) { f.elements[c].classList.add('falta'); toast(`Revisá: ${t.toLowerCase()}`); return; }
+    v[c] = c === 'min' ? Math.round(x) : x;
+  }
+  const maq = f.elements.maq.value;
+  if (nuevo && !maq) { toast('Elegí qué hiciste'); return; }
+  let l;
+  if (nuevo) { l = { id: Date.now().toString(36), fecha: f.elements.fecha.value || iso(new Date()), tipo: 'cardio', sesion: 'LIBRE', min: v.min }; st.logs.push(l); st.logs.sort((a, b) => a.fecha.localeCompare(b.fecha)); }
+  else l = st.logs.find(x => x.id === id);
+  if (!l) return;
+  if (maq) l.maquina = maq;
+  if (v.min) l.min = v.min;
+  for (const c of ['km', 'vel', 'incl']) if (v[c] != null) l[c] = v[c]; else delete l[c];
+  if (l.vel == null) { const m = velMedia(l.km, l.min); if (m != null && validarCardio('vel', m)) l.vel = m; }
+  guardar(); toast('Cardio guardado'); location.hash = '#hoy';
 }
 function tickCardio() {
   const d = st.cardio;
@@ -342,8 +395,9 @@ function vProgreso() {
   h += `<section class="card"><h3>Volumen semanal por patrón</h3>${volumen()}</section>`;
   h += '<section class="card"><h3>Historial</h3>';
   if (!st.logs.length) h += '<p class="nota">Todavía no hay sesiones.</p>';
-  else h += [...st.logs].reverse().map(l => `<details class="log"><summary><b>${conDia(l.fecha)}</b> ${l.tipo === 'fuerza' ? `Fuerza ${l.sesion}` : esc(DATA.cardio_largo[l.sesion]?.name || 'Cardio')} · ${l.min} min${l.prs?.length ? ' · récord' : ''}</summary><div class="cuerpo">
-    ${l.tipo === 'fuerza' ? l.ejercicios.map(e => `<div><span>${esc(lib(e.id)?.n || e.id)}${l.prs?.includes(e.id) ? ' (récord)' : ''}</span><span>${esc(fmtSets(e.sets, e.unidad, e.u))}</span></div>`).join('') + (l.eliptica ? '<div><span>Elíptica en zona 2</span><span>15 min</span></div>' : '') : ''}
+  else h += [...st.logs].reverse().map(l => `<details class="log"><summary><b>${conDia(l.fecha)}</b> ${l.tipo === 'fuerza' ? `Fuerza ${l.sesion}` : esc(nomCardio(l))} · ${l.min} min${l.prs?.length ? ' · récord' : ''}</summary><div class="cuerpo">
+    ${l.tipo === 'fuerza' ? l.ejercicios.map(e => `<div><span>${esc(lib(e.id)?.n || e.id)}${l.prs?.includes(e.id) ? ' (récord)' : ''}</span><span>${esc(fmtSets(e.sets, e.unidad, e.u))}</span></div>`).join('') + (l.eliptica ? '<div><span>Elíptica en zona 2</span><span>15 min</span></div>' : '')
+      : `${fmtCardio(l) ? `<p class="nota">${esc(fmtCardio(l))}</p>` : ''}<a class="btn sec" href="#cdatos/${l.id}">${l.km != null || l.vel != null || l.incl != null ? 'Editar datos' : 'Cargar datos de la máquina'}</a>`}
     ${l.nota ? `<p class="nota">Nota: ${esc(l.nota)}</p>` : ''}
     <button type="button" class="sec peligro" data-a="borrar-log" data-id="${l.id}">Borrar esta sesión</button></div></details>`).join('');
   return h + '</section>';
@@ -455,7 +509,7 @@ function exportar() {
 function exportarCsv() {
   if (!st.logs.length) { toast('Todavía no hay sesiones para exportar'); return; }
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([csv(st.logs, id => lib(id)?.n || id, id => DATA.cardio_largo[id]?.name || id)], { type: 'text/csv;charset=utf-8' }));
+  a.href = URL.createObjectURL(new Blob([csv(st.logs, id => lib(id)?.n || id, id => DATA.cardio_largo[id]?.name || (id === 'LIBRE' ? 'Cardio por tu cuenta' : id))], { type: 'text/csv;charset=utf-8' }));
   a.download = nombreArchivo('rutina-registros', iso(new Date()), 'csv'); a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
@@ -478,7 +532,8 @@ const A = {
   't-mas': () => { if (st.timerEnd) { st.timerEnd = Math.max(st.timerEnd, Date.now()) + 15000; sono = false; guardar(); tick(); } },
   't-fin': () => pararDescanso(),
   'e-ini': () => { if (st.cardio && st.cardio.key !== 'Z15') { toast('Ya tenés un cardio en curso'); return; } st.cardio ??= { key: 'Z15', inicio: Date.now(), pausa: null }; segPrev = null; guardar(); location.hash = '#cardio/Z15'; },
-  'e-hecha': b => { const l = st.logs.find(l => l.id === b.dataset.id); if (l) { l.eliptica = true; guardar(); render(); } },
+  'e-hecha': b => { const f = st.logs.find(l => l.id === b.dataset.id); if (!f) return; const l = { id: Date.now().toString(36), fecha: f.fecha, tipo: 'cardio', sesion: 'Z15', min: 15, maquina: 'eliptica' }; st.logs.push(l); guardar(); location.hash = '#cdatos/' + l.id; },
+  'c-guardar': () => guardarCardioDatos(),
   'c-ini': b => { st.cardio = { key: b.dataset.k, inicio: Date.now(), pausa: null }; segPrev = null; guardar(); render(); },
   'c-pausa': () => { const d = st.cardio; if (d.pausa) { d.inicio += Date.now() - d.pausa; d.pausa = null; } else d.pausa = Date.now(); guardar(); render(); },
   'c-fin': () => { const d = st.cardio, min = Math.round(((d.pausa ?? Date.now()) - d.inicio) / 6e4); if (min < 1) { toast('Todavía no pasó ni un minuto'); return; } if (confirm(`¿Terminar ahora y guardar ${min} min?`)) finCardio(min); },
@@ -511,6 +566,13 @@ document.addEventListener('input', e => {
     const v = parseFloat(t.value);
     s[t.classList.contains('kg') ? 'kg' : 'reps'] = Number.isFinite(v) ? v : null;
     t.classList.remove('falta'); guardar();
+    return;
+  }
+  const f = t.closest('#cdf');
+  if (f && t.matches('input.campo')) {
+    t.classList.remove('falta');
+    const n = c => parseFloat((f.elements[c]?.value || '').replace(',', '.')), m = velMedia(n('km'), n('min'));
+    f.elements.vel.placeholder = m != null ? `${fmtNum(m)} (calculada)` : '';
   }
 });
 document.addEventListener('change', e => {
@@ -523,11 +585,16 @@ document.addEventListener('change', e => {
   else if (s === 'edad') { const v = parseInt(t.value); if (v >= 15 && v <= 90) st.ajustes.edad = v; }
   else if (s === 'fcmax') { const v = parseInt(t.value); st.ajustes.fcmax = v >= 120 && v <= 220 ? v : null; }
   else if (s === 'importar') { if (t.files[0]) importar(t.files[0]); return; }
+  else if (s === 'cfoto') {
+    const img = $('#cfoto'), file = t.files[0];
+    if (file && img) { if (img.src) URL.revokeObjectURL(img.src); img.src = URL.createObjectURL(file); img.hidden = false; $('#cfoto-n').hidden = false; img.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+    return;
+  }
   guardar(); render();
 });
 
 /* ---------- Router ---------- */
-const V = { hoy: vHoy, entrenar: vEntrenar, cardio: vCardio, resumen: vResumen, progreso: vProgreso, rutina: vRutina, ajustes: vAjustes };
+const V = { hoy: vHoy, entrenar: vEntrenar, cardio: vCardio, cdatos: vCardioDatos, resumen: vResumen, progreso: vProgreso, rutina: vRutina, ajustes: vAjustes };
 function render() {
   const [r, arg] = (location.hash.slice(1) || 'hoy').split('/');
   $('#v').innerHTML = (V[r] || vHoy)(arg);

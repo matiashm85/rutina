@@ -77,6 +77,37 @@ export function records(log, previos) {
 
 /* ---------- Rotación ---------- */
 export const sigRot = (orden, ultimo) => orden[(orden.indexOf(ultimo) + 1) % orden.length];
+/* ---------- Cardio: máquina y datos de la pantalla ---------- */
+export const MAQUINAS = {
+  eliptica: 'Elíptica',
+  bici: 'Bicicleta',
+  trote: 'Trotar',
+  caminata: 'Caminata inclinada',
+};
+/* Límites razonables para cada dato que muestra la máquina. */
+const LIM_CARDIO = { min: [1, 300], km: [0.01, 100], vel: [0.5, 40], incl: [0, 30] };
+export const validarCardio = (campo, v) => Number.isFinite(v) && v >= LIM_CARDIO[campo][0] && v <= LIM_CARDIO[campo][1];
+/* Velocidad media en km/h a partir de la distancia y los minutos. */
+export const velMedia = (km, min) => km > 0 && min > 0 ? Math.round(km / (min / 60) * 10) / 10 : null;
+/* Máquina sugerida según el equipo del cardio planificado (la elíptica de 15 min, el cardio largo). */
+export function maqDe(equip = '') {
+  const e = equip.toLowerCase();
+  if (e.includes('líptica') && e.includes('cinta')) return null;   // combinado: que elija
+  if (e.includes('cinta')) return 'caminata';
+  if (e.includes('bici')) return 'bici';
+  if (e.includes('líptica')) return 'eliptica';
+  return null;
+}
+/* "Elíptica · 2,1 km · 8,4 km/h · 3 %" con lo que se haya cargado. */
+export function fmtCardio(l) {
+  const p = [];
+  if (l.maquina) p.push(MAQUINAS[l.maquina] || l.maquina);
+  if (l.km != null) p.push(`${fmtNum(l.km)} km`);
+  if (l.vel != null) p.push(`${fmtNum(l.vel)} km/h`);
+  if (l.incl != null) p.push(`${fmtNum(l.incl)} % de inclinación`);
+  return p.join(' · ');
+}
+
 /* ---------- Exportar a planilla ---------- */
 const celda = v => {
   let s = v == null ? '' : String(v);
@@ -85,12 +116,13 @@ const celda = v => {
 };
 /* Una fila por serie de fuerza y una por sesión de cardio. Separador ; y coma decimal, como espera una planilla en español. */
 export function csv(logs, nombreEj = id => id, nombreCardio = id => id) {
-  const filas = [['fecha', 'tipo', 'sesion', 'ejercicio', 'serie', 'carga', 'unidad_carga', 'repeticiones_o_segundos', 'medida', 'minutos', 'nota']];
+  const filas = [['fecha', 'tipo', 'sesion', 'ejercicio', 'serie', 'carga', 'unidad_carga', 'repeticiones_o_segundos', 'medida', 'minutos', 'nota', 'maquina', 'distancia_km', 'velocidad_kmh', 'inclinacion_pct']];
   const dec = v => v == null ? '' : String(v).replace('.', ',');
   for (const l of logs) {
-    if (l.tipo === 'cardio') { filas.push([l.fecha, 'cardio', nombreCardio(l.sesion), '', '', '', '', '', '', l.min, l.nota || '']); continue; }
-    if (!l.ejercicios.length) filas.push([l.fecha, 'fuerza', l.sesion, '', '', '', '', '', '', l.min, l.nota || '']);
-    for (const e of l.ejercicios) e.sets.forEach((s, i) => filas.push([l.fecha, 'fuerza', l.sesion, nombreEj(e.id), i + 1, dec(s.kg), s.kg == null ? '' : UNIDADES[e.u || 'kg'].t, s.reps, e.unidad === 's' ? 'segundos' : 'repeticiones', l.min, l.nota || '']));
+    if (l.tipo === 'cardio') { filas.push([l.fecha, 'cardio', nombreCardio(l.sesion), '', '', '', '', '', '', l.min, l.nota || '', l.maquina ? MAQUINAS[l.maquina] || l.maquina : '', dec(l.km), dec(l.vel), dec(l.incl)]); continue; }
+    const resto = [l.nota || '', '', '', '', ''];
+    if (!l.ejercicios.length) filas.push([l.fecha, 'fuerza', l.sesion, '', '', '', '', '', '', l.min, ...resto]);
+    for (const e of l.ejercicios) e.sets.forEach((s, i) => filas.push([l.fecha, 'fuerza', l.sesion, nombreEj(e.id), i + 1, dec(s.kg), s.kg == null ? '' : UNIDADES[e.u || 'kg'].t, s.reps, e.unidad === 's' ? 'segundos' : 'repeticiones', l.min, ...resto]));
   }
   return '﻿' + filas.map(f => f.map(celda).join(';')).join('\r\n') + '\r\n';
 }

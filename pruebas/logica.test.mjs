@@ -1,7 +1,7 @@
 // Correr desde app/:  node --test pruebas/logica.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { iso, deIso, lunes, diasEntre, fmtRx, fmtSets, fmtPeso, sigUnidad, validar, completo, consejo, metrica, mejorMarca, records, sigRot, csv, nombreArchivo } from '../logica.js';
+import { iso, deIso, lunes, diasEntre, fmtRx, fmtSets, fmtPeso, sigUnidad, validar, completo, consejo, metrica, mejorMarca, records, sigRot, csv, nombreArchivo, maqDe, velMedia, validarCardio, fmtCardio } from '../logica.js';
 
 const rx = { series: 3, min: 8, max: 10, unidad: 'reps' };
 const fuerza = (fecha, sesion, ejercicios, extra = {}) => ({ id: fecha + sesion, fecha, tipo: 'fuerza', sesion, min: 35, ejercicios, ...extra });
@@ -80,11 +80,29 @@ test('planilla CSV: una fila por serie, coma decimal y sin fórmulas', () => {
   const out = csv([
     fuerza('2026-11-09', 'A', [ej('sq', [{ kg: 42.5, reps: 10 }], { u: 'lb' })], { nota: '=SUMA(A1); "ojo"' }),
     { id: 'c', fecha: '2026-11-10', tipo: 'cardio', sesion: 'T1', min: 45 },
+    { id: 'd', fecha: '2026-11-11', tipo: 'cardio', sesion: 'Z15', min: 15, maquina: 'caminata', km: 1.2, vel: 4.8, incl: 8 },
   ], id => 'Sentadilla', id => 'Zona 2');
   const filas = out.replace('﻿', '').trim().split('\r\n');
-  assert.equal(filas.length, 3);
-  assert.equal(filas[1], `2026-11-09;fuerza;A;Sentadilla;1;42,5;lb;10;repeticiones;35;"'=SUMA(A1); ""ojo"""`);
-  assert.equal(filas[2], '2026-11-10;cardio;Zona 2;;;;;;;45;');
+  assert.equal(filas.length, 4);
+  assert.equal(filas[0].split(';').length, 15);
+  assert.equal(filas[1], `2026-11-09;fuerza;A;Sentadilla;1;42,5;lb;10;repeticiones;35;"'=SUMA(A1); ""ojo""";;;;`);
+  assert.equal(filas[2], '2026-11-10;cardio;Zona 2;;;;;;;45;;;;;');
+  assert.equal(filas[3], '2026-11-11;cardio;Zona 2;;;;;;;15;;Caminata inclinada;1,2;4,8;8');
+});
+
+test('cardio: máquina sugerida, datos válidos y velocidad media', () => {
+  assert.equal(maqDe('Elíptica'), 'eliptica');
+  assert.equal(maqDe('Elíptica 25 + cinta inclinada 25'), null);
+  assert.equal(maqDe('Cinta inclinada'), 'caminata');
+  assert.equal(velMedia(2, 15), 8);
+  assert.equal(velMedia(0, 15), null);
+  assert.ok(validarCardio('km', 2.4));
+  assert.ok(!validarCardio('km', 0));
+  assert.ok(validarCardio('incl', 0));
+  assert.ok(!validarCardio('incl', 45));
+  assert.ok(!validarCardio('vel', NaN));
+  assert.equal(fmtCardio({ maquina: 'bici', km: 5.5, vel: 22 }), 'Bicicleta · 5,5 km · 22 km/h');
+  assert.equal(fmtCardio({}), '');
 });
 
 test('nombres de archivo seguros', () => {

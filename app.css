@@ -166,3 +166,15 @@ textarea.campo{height:auto;min-height:72px;padding:10px 12px;line-height:1.4;res
 input.nota-ej{height:42px;font-size:14px;font-weight:400;background:var(--bg)}
 button.uni{align-self:flex-start;min-height:36px;font-size:13px;color:var(--muted)}
 button:disabled{opacity:.45;cursor:default}
+/* Datos del cardio */
+.maqs{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.maqs label{position:relative}
+.maqs input{position:absolute;opacity:0;inset:0;margin:0}
+.maqs span{display:flex;align-items:center;justify-content:center;text-align:center;min-height:48px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;font-weight:600;font-size:15px;cursor:pointer}
+.maqs input:checked+span{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.maqs input:focus-visible+span{outline:2px solid var(--accent);outline-offset:2px}
+.campos{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.campos input.campo{font-family:var(--f-mono)}
+input.campo.falta{border-color:var(--z4);border-width:2px}
+label.foto{align-self:flex-start}
+#cfoto{width:100%;border-radius:8px;border:1px solid var(--line)}
